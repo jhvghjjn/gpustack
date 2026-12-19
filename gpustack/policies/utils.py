@@ -962,7 +962,23 @@ def sort_selected_workers_by_gpu_type_and_resource(
             w.status.gpu_devices = sorted_gpus
             selected_workers_by_gpu_type[gpu_type].append(w)
 
-    # Sort workers by GPU count
+    # Sort by GPU count, then by the caller's gpu_ids order so a manually
+    # ordered selection has a deterministic primary (rank 0) worker.
     for gpu_type in selected_workers_by_gpu_type:
-        sort_workers_by_gpu_count(selected_workers_by_gpu_type[gpu_type])
+        order = {
+            name: index
+            for index, name in enumerate(
+                selected_gpu_indexes_by_gpu_type_and_worker.get(gpu_type, {})
+            )
+        }
+        selected_workers_by_gpu_type[gpu_type].sort(
+            key=lambda worker: (
+                -(
+                    len(worker.status.gpu_devices)
+                    if worker.status and worker.status.gpu_devices
+                    else 0
+                ),
+                order.get(worker.name, len(order)),
+            )
+        )
     return selected_workers_by_gpu_type
