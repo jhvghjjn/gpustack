@@ -448,8 +448,11 @@ modes:
     # The managed router reuses the engine image. Bundled CUDA 0.27.1 and
     # 0.29.0 runners provide vllm-router 0.1.15, including Mooncake bootstrap.
     backend_versions: '>=0.27.1'
+    # NVIDIA ships the connector in its bundled runner; MetaX and Hygon vLLM
+    # images provide MooncakeConnector as well. On those vendors roles must
+    # supply an image (and router image) carrying the matching runtime.
     gpu_filters:
-      vendor: nvidia
+      vendor: [nvidia, metax, hygon]
     preferred: false
     kv_lease: mooncake
     # Local LMCache needs the same real-block MultiConnector contract as NIXL.

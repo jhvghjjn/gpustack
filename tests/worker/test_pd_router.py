@@ -343,6 +343,21 @@ def test_a_worker_with_no_known_ip_is_skipped_not_guessed():
     assert peers["prefill"] == [PeerAddress("10.0.0.1", 40027)]
 
 
+def test_role_peer_host_overrides_the_worker_ip():
+    peers = group_peer_addresses(
+        _instances(),
+        "g1",
+        IPS,
+        peer_hosts={"prefill": "127.0.0.1", "decode": "127.0.0.20"},
+    )
+
+    assert peers["prefill"] == [
+        PeerAddress("127.0.0.1", 40027),
+        PeerAddress("127.0.0.1", 40029),
+    ]
+    assert peers["decode"] == [PeerAddress("127.0.0.20", 40028)]
+
+
 # --- materialising a managed router ---------------------------------------- #
 
 

@@ -661,6 +661,29 @@ class RoleSpec(BaseModel):
     source for the same number is a way to disagree with it silently.
     """
 
+    host_mounts: Optional[List[str]] = None
+    """Host directories mounted read-only at the same path in this role's container.
+
+    Role-own, mirroring the per-role `host_mounts` a PD recipe declares in
+    `pd-modes.yaml`. Used by engines that load a patched file or an auxiliary
+    runtime directory from the host without deriving a new image.
+    """
+
+    files: Optional[Dict[str, str]] = None
+    """Container files written verbatim before this role's engine starts.
+
+    Keys are absolute container paths; values are the exact file contents and
+    are not rendered as templates. Useful for role-specific compatibility
+    patches carried by a deployment rather than baked into its image.
+    """
+
+    peer_host: Optional[str] = None
+    """Host the managed router uses to reach this role, instead of the Worker IP.
+
+    For members behind NAT, port forwarding, or a local tunnel where the Worker
+    IP is not reachable from the router's host.
+    """
+
 
 class PDModeEnum(str, Enum):
     """A disaggregation recipe: engine plus KV connector.
@@ -1458,7 +1481,9 @@ class RoleEffectiveModel(ModelBase):
 # The RoleSpec fields that describe the role itself rather than override a
 # Model field. Everything else is an override, derived rather than listed so
 # that adding one to RoleSpec cannot silently fail to be projected.
-_ROLE_OWN_FIELDS = frozenset({"name", "dependencies", "resources"})
+_ROLE_OWN_FIELDS = frozenset(
+    {"name", "dependencies", "resources", "host_mounts", "files", "peer_host"}
+)
 
 _ROLE_OVERRIDE_FIELDS = frozenset(RoleSpec.model_fields) - _ROLE_OWN_FIELDS
 

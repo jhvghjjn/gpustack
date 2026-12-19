@@ -1211,7 +1211,10 @@ class VLLMServer(InferenceServer):
                     f"{name} conflicts with the reserved connector endpoint managed by GPUStack"
                 )
         env.update(supplied)
-        for path, content in (injection.files if injection else {}).items():
+        for path, content in {
+            **(injection.files if injection else {}),
+            **(injection.literal_files if injection else {}),
+        }.items():
             rank_path = (
                 f"/gpustack/pd/dp{dp_rank}/{path.lstrip('/')}"
                 if dp_rank is not None

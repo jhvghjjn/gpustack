@@ -731,7 +731,13 @@ class InferenceServer(ABC):
                     f"while rendering the router: {e}"
                 )
 
-        peers = group_peer_addresses(members, instance.group_id, worker_ips)
+        from gpustack.utils.pd_router_membership import role_peer_hosts
+
+        model_spec = getattr(self, "_model_spec", None) or model
+        peer_hosts = role_peer_hosts(model_spec)
+        peers = group_peer_addresses(
+            members, instance.group_id, worker_ips, peer_hosts
+        )
         variables = self._template_variables(**self._pd_template_variables())
         variables.update(
             static_hybrid_router_variables(
@@ -762,7 +768,7 @@ class InferenceServer(ABC):
             self._update_model_instance(
                 instance.id,
                 router_peer_snapshot=router_peer_snapshot(
-                    members, instance.group_id, worker_ips
+                    members, instance.group_id, worker_ips, peer_hosts
                 ),
             )
         # Managed routers receive their launch configuration from the catalog,
@@ -1467,19 +1473,24 @@ class InferenceServer(ABC):
         pd_injection = self._pd_injection()
         if (
             pd_injection
-            and pd_injection.files
+            and (pd_injection.files or pd_injection.literal_files)
             and not (
                 self._model_instance.role in ("prefill", "decode")
                 and get_model_instance_workloads(self._model_instance) is not None
             )
         ):
-            collisions = sorted(set(files) & set(pd_injection.files))
+            declared = {
+                **pd_injection.files,
+                **pd_injection.literal_files,
+            }
+            collisions = sorted(set(files) & set(declared))
             if collisions:
                 logger.warning(
                     "The PD role and the shared cache service both declare "
                     f"{', '.join(collisions)}; the PD contents win."
                 )
             files.update(pd_injection.files)
+            files.update(pd_injection.literal_files)
         return files
 
     def _get_serving_command_script(self, env: dict[str, str]) -> Optional[str]:

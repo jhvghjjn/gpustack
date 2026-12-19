@@ -184,6 +184,29 @@ def resolve_pd_mode(
         )
 
     if len(candidate_vendors) > 1:
+        # A single recipe declaring every candidate vendor is a multi-vendor
+        # recipe, not a partition question: it can place roles across those
+        # vendors (each role still pins its own cards). Resolve it without
+        # narrowing the group to one partition.
+        shared = set.intersection(
+            *({mode.name for mode in per_vendor[v]} for v in candidate_vendors)
+        )
+        if len(shared) == 1:
+            shared_mode = shared.pop()
+            declared = _mode_vendors(
+                next(m for m in modes if m.name == shared_mode)
+            )
+            if set(candidate_vendors) <= declared:
+                return _resolution(
+                    modes,
+                    backend,
+                    effective_vendors=set(candidate_vendors),
+                    cluster_vendors=cluster_vendors,
+                    mode=shared_mode,
+                    resolved_vendor=None,
+                    candidate_vendors=candidate_vendors,
+                    unresolved_reason=None,
+                )
         # Deliberately no tie-break. See rule 3 in the module docstring.
         return _resolution(
             modes,

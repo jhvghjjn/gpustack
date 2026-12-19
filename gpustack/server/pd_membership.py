@@ -152,12 +152,18 @@ def desired_members(
     address is exactly that distinction, and it is measured at 18ms with
     requests in flight — so changing the ratio does not interrupt them.
     """
-    from gpustack.utils.pd_router_membership import instance_router_peers
+    from gpustack.utils.pd_router_membership import (
+        instance_router_peers,
+        role_peer_hosts,
+    )
 
+    peer_hosts = role_peer_hosts(model)
     return {
         f"http://{ip}:{port}": instance.role
         for instance in instances
-        for ip, port, _ in instance_router_peers(instance, worker_ip_by_id)
+        for ip, port, _ in instance_router_peers(
+            instance, worker_ip_by_id, peer_hosts
+        )
     }
 
 

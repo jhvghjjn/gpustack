@@ -112,6 +112,21 @@ def test_choosing_a_vendor_the_cluster_lacks_is_refused():
     assert "no ascend accelerator" in resolution.unresolved_reason
 
 
+def test_a_multi_vendor_recipe_resolves_a_mixed_cluster_without_pinning_one():
+    resolution = resolve_pd_mode(VLLM, {"metax", "hygon"})
+    assert resolution.mode == PDModeEnum.VLLM_MOONCAKE.value
+    assert resolution.vendor is None
+    assert resolution.unresolved_reason is None
+    assert resolution.unresolved_code is None
+    assert sorted(resolution.candidate_vendors) == ["hygon", "metax"]
+
+
+def test_vllm_on_metax_resolves_to_the_mooncake_recipe():
+    resolution = resolve_pd_mode(VLLM, {"metax"})
+    assert resolution.mode == PDModeEnum.VLLM_MOONCAKE.value
+    assert resolution.vendor == "metax"
+
+
 # ---- unknown accelerators -------------------------------------------------
 
 

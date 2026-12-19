@@ -35,6 +35,7 @@ from gpustack.schemas.models import (
     Model,
     ModelInstance,
     BackendEnum,
+    find_role,
     get_backend,
     role_effective_model,
 )
@@ -311,6 +312,8 @@ class PDInjection(BaseModel):
     """Container path -> contents; written by the serving script before the
     engine starts (Mooncake's transfer-engine config is read only from a file
     the engine is pointed at, so nothing else can carry it)."""
+    literal_files: Dict[str, str] = {}
+    """Role-supplied file contents written verbatim, without template rendering."""
     host_mounts: List[str] = []
     """Host directories to bind read-only at the same path inside the container."""
     host_files: List[str] = []
@@ -361,6 +364,10 @@ def render_pd_injection(
     if disaggregation is None or not role_name:
         return None
 
+    role_spec = find_role(model, role_name)
+    user_files = dict(getattr(role_spec, "files", None) or {})
+    user_host_mounts = list(getattr(role_spec, "host_mounts", None) or [])
+
     mode_name = _enum_value(getattr(disaggregation, "mode", None))
     mode = get_pd_mode(mode_name) if mode_name else None
     if mode is None:
@@ -377,7 +384,7 @@ def render_pd_injection(
         return None
 
     role = mode.role(role_name)
-    if role is None:
+    if role is None and not user_files and not user_host_mounts:
         return None
 
     if peers:
@@ -388,7 +395,9 @@ def render_pd_injection(
         )
 
     effective = role_effective_model(model, role_name)
-    user_owns_kv_config = _user_owns_kv_transfer_config(role, effective)
+    user_owns_kv_config = role is not None and _user_owns_kv_transfer_config(
+        role, effective
+    )
     topology = _managed_parallelism(effective, instance, dp_rank=dp_rank)
 
     rank_variables = dict(variables)
@@ -407,13 +416,17 @@ def render_pd_injection(
         context["ports.bootstrap"] = band.base + dp_rank
     where = f"PD mode '{mode.name}' role '{role_name}'"
 
-    env = dict(render_values(role.env, context) or {})
+    env = {} if role is None else dict(render_values(role.env, context) or {})
     _apply_kv_lease_env(mode, env, where)
 
-    args = [render(token, context, context=f"{where} args") for token in role.args]
+    args = (
+        []
+        if role is None
+        else [render(token, context, context=f"{where} args") for token in role.args]
+    )
     descriptor = (
         None
-        if user_owns_kv_config
+        if role is None or user_owns_kv_config
         else _render_tree(role.connector, context, f"{where} connector")
     )
     if user_owns_kv_config:
@@ -457,22 +470,31 @@ def render_pd_injection(
         render(path, context, context=f"{where} file path"): render(
             content, context, context=f"{where} file {path}"
         )
-        for path, content in (role.files or {}).items()
+        for path, content in ((role.files if role else None) or {}).items()
     }
+    literal_files = {
+        render(path, context, context=f"{where} role file path"): content
+        for path, content in user_files.items()
+    }
+    for path in literal_files:
+        files.pop(path, None)
 
     # Deduplicated in declaration order: two roles of one recipe naming the
     # same path is normal, and a repeated bind is an error in some runtimes.
     host_mounts = list(
         dict.fromkeys(
             render(path, context, context=f"{where} host mount")
-            for path in (role.host_mounts or [])
+            for path in [
+                *((role.host_mounts if role else None) or []),
+                *user_host_mounts,
+            ]
         )
     )
 
     host_files = list(
         dict.fromkeys(
             render(path, context, context=f"{where} host file")
-            for path in (role.host_files or [])
+            for path in ((role.host_files if role else None) or [])
         )
     )
 
@@ -480,6 +502,7 @@ def render_pd_injection(
         env=env,
         args=args,
         files=files,
+        literal_files=literal_files,
         host_mounts=host_mounts,
         host_files=host_files,
     )

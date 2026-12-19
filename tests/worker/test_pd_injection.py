@@ -1493,3 +1493,75 @@ def test_cuda_mooncake_external_rejects_remote_fragments_of_one_rank():
     )
     with pytest.raises(PDInjectionError, match='each DP rank to fit on one Worker'):
         render_pd_injection(model, instance, _variables(), dp_rank=0)
+
+
+# --- role-owned files and host mounts -------------------------------------- #
+
+
+def test_custom_role_writes_files_and_mounts_without_recipe_injection():
+    roles = [
+        RoleSpec(
+            name="prefill",
+            files={
+                "/opt/runtime/patched.py": "value = '{{ untemplated }}'\n",
+            },
+            host_mounts=["/data/runtime"],
+        ),
+        RoleSpec(name="decode"),
+        RoleSpec(name="router"),
+    ]
+    model = _model(mode=PDModeEnum.CUSTOM, roles=roles)
+    injection = render_pd_injection(model, _instance(), _variables())
+    assert injection is not None
+    assert injection.env == {}
+    assert injection.args == []
+    assert injection.files == {}
+    assert injection.literal_files == {
+        "/opt/runtime/patched.py": "value = '{{ untemplated }}'\n",
+    }
+    assert injection.host_mounts == ["/data/runtime"]
+    assert injection.host_files == []
+
+
+def test_role_files_and_mounts_merge_with_recipe_injection():
+    from gpustack.schemas.pd_modes import PDMode, PDModeRole
+    from gpustack.worker import pd_injection as module
+
+    mode = PDMode(
+        name=PDModeEnum.VLLM_NIXL.value,
+        backends=["vLLM"],
+        roles={
+            "prefill": PDModeRole(
+                connector={"kv_connector": "NixlConnector", "kv_role": "kv_producer"},
+                files={"/models/config.json": "{}"},
+                host_mounts=["/data/from-recipe", "/data/shared"],
+            )
+        },
+    )
+    roles = [
+        RoleSpec(
+            name="prefill",
+            files={
+                "/opt/runtime/patched.py": "print('patched')\n",
+                "/models/config.json": "{\"role\": true}",
+            },
+            host_mounts=["/data/shared", "/data/from-role"],
+        ),
+        RoleSpec(name="decode"),
+        RoleSpec(name="router"),
+    ]
+    model = _model(roles=roles)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(module, "get_pd_mode", lambda name: mode)
+        injection = render_pd_injection(model, _instance(), _variables())
+    assert injection.files == {}
+    assert injection.literal_files == {
+        "/opt/runtime/patched.py": "print('patched')\n",
+        "/models/config.json": "{\"role\": true}",
+    }
+    assert injection.host_mounts == [
+        "/data/from-recipe",
+        "/data/shared",
+        "/data/from-role",
+    ]
+    assert KV_TRANSFER_CONFIG_FLAG in injection.args

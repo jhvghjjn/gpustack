@@ -10,6 +10,7 @@ from gpustack.schemas.workers import Worker
 from gpustack.server.pd_mode_catalog import get_pd_mode
 from gpustack.utils.pd_router_membership import (
     membership_update_policy,
+    role_peer_hosts,
     router_peer_snapshot,
 )
 
@@ -34,7 +35,9 @@ async def expected_router_peers(
     """Use the same worker addresses and filters as command rendering."""
     if worker_ip_by_id is None:
         worker_ip_by_id = await router_worker_ips(session, model.cluster_id)
-    return router_peer_snapshot(instances, group_id, worker_ip_by_id)
+    return router_peer_snapshot(
+        instances, group_id, worker_ip_by_id, role_peer_hosts(model)
+    )
 
 
 async def router_worker_ips(

@@ -28,6 +28,41 @@ from gpustack.utils.vllm_topology import (
 from gpustack.validation.pd.common import model_field
 
 
+def _validate_role_owned_paths(role) -> None:
+    """Require absolute, normalized paths for role-supplied mounts and files."""
+    hosts = role.host_mounts or []
+    for path in hosts:
+        if not isinstance(path, str) or not path.startswith("/"):
+            raise BadRequestException(
+                message=(
+                    f"Role '{role.name}' host_mounts path {path!r} must be an "
+                    "absolute path."
+                )
+            )
+        if ".." in path.split("/"):
+            raise BadRequestException(
+                message=(
+                    f"Role '{role.name}' host_mounts path {path!r} must not "
+                    "contain '..'."
+                )
+            )
+    for path in (role.files or {}).keys():
+        if not isinstance(path, str) or not path.startswith("/"):
+            raise BadRequestException(
+                message=(
+                    f"Role '{role.name}' files path {path!r} must be an "
+                    "absolute path."
+                )
+            )
+        if ".." in path.split("/"):
+            raise BadRequestException(
+                message=(
+                    f"Role '{role.name}' files path {path!r} must not contain "
+                    "'..'."
+                )
+            )
+
+
 def validate_roles(  # noqa: C901
     model_in: Union[ModelCreate, ModelUpdate, ModelSpecBase],
     stored: Optional[Model] = None,
@@ -77,6 +112,7 @@ def validate_roles(  # noqa: C901
             raise BadRequestException(
                 message="The router role runs exactly one replica."
             )
+        _validate_role_owned_paths(role)
         # Refused rather than ignored. Prefill and decode get CPU and memory
         # from sizing — the weights and the parallelism decide them — so a
         # hand-written value here would be a second source for the same number
