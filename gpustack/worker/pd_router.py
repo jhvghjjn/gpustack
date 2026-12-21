@@ -545,7 +545,6 @@ def group_peer_addresses(
     instances: Sequence[object],
     group_id: Optional[str],
     worker_ip_by_id: Mapping[int, str],
-    peer_hosts: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, List[PeerAddress]]:
     """Collect `{role: [(ip, port), ...]}` for one generation.
 
@@ -562,7 +561,7 @@ def group_peer_addresses(
 
     peers: Dict[str, List[PeerAddress]] = {}
     for instance, ip, port, named in active_router_peers(
-        instances, group_id, worker_ip_by_id, peer_hosts
+        instances, group_id, worker_ip_by_id
     ):
         peers.setdefault(instance.role, []).append(PeerAddress(ip, port, named))
 

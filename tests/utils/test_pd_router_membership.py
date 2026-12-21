@@ -56,34 +56,6 @@ def test_snapshot_is_order_independent_and_requires_resolved_addresses():
     assert router_peer_snapshot(peers, "g", {}) == []
 
 
-def test_snapshot_uses_an_explicit_role_peer_host():
-    snapshot = router_peer_snapshot(
-        [peer()],
-        "g",
-        {1: "10.0.0.1"},
-        peer_hosts={"prefill": "127.0.0.1"},
-    )
-    assert snapshot[0]["ip"] == "127.0.0.1"
-    assert snapshot[0]["port"] == 8000
-
-
-def test_role_peer_hosts_reads_only_roles_that_declare_one():
-    from gpustack.schemas.models import RoleSpec
-    from gpustack.utils.pd_router_membership import role_peer_hosts
-
-    model = SimpleNamespace(
-        roles=[
-            RoleSpec(name="prefill", peer_host="127.0.0.1"),
-            RoleSpec(name="decode", peer_host="127.0.0.20"),
-            RoleSpec(name="router"),
-        ]
-    )
-    assert role_peer_hosts(model) == {
-        "prefill": "127.0.0.1",
-        "decode": "127.0.0.20",
-    }
-
-
 def test_hybrid_snapshot_preserves_two_worker_addresses_and_shared_bootstrap_on_restart(
     caplog,
 ):

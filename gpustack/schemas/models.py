@@ -677,13 +677,6 @@ class RoleSpec(BaseModel):
     patches carried by a deployment rather than baked into its image.
     """
 
-    peer_host: Optional[str] = None
-    """Host the managed router uses to reach this role, instead of the Worker IP.
-
-    For members behind NAT, port forwarding, or a local tunnel where the Worker
-    IP is not reachable from the router's host.
-    """
-
 
 class PDModeEnum(str, Enum):
     """A disaggregation recipe: engine plus KV connector.
@@ -1482,7 +1475,7 @@ class RoleEffectiveModel(ModelBase):
 # Model field. Everything else is an override, derived rather than listed so
 # that adding one to RoleSpec cannot silently fail to be projected.
 _ROLE_OWN_FIELDS = frozenset(
-    {"name", "dependencies", "resources", "host_mounts", "files", "peer_host"}
+    {"name", "dependencies", "resources", "host_mounts", "files"}
 )
 
 _ROLE_OVERRIDE_FIELDS = frozenset(RoleSpec.model_fields) - _ROLE_OWN_FIELDS

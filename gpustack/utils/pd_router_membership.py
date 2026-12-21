@@ -21,19 +21,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def role_peer_hosts(model: object) -> Dict[str, str]:
-    """Explicit per-role peer hosts supplied by a deployment, if any."""
-    return {
-        role.name: role.peer_host
-        for role in (getattr(model, "roles", None) or [])
-        if getattr(role, "peer_host", None)
-    }
-
-
 def instance_router_peers(
-    instance: object,
-    worker_ip_by_id: Optional[Mapping[int, str]] = None,
-    peer_hosts: Optional[Mapping[str, str]] = None,
+    instance: object, worker_ip_by_id: Optional[Mapping[int, str]] = None
 ) -> Iterator[Tuple[str, int, Dict[str, int]]]:
     """Resolve a serving PD member without falling back from managed tasks."""
     from gpustack.utils.model_instance_workers import model_instance_endpoints
@@ -60,9 +49,8 @@ def instance_router_peers(
         for name, band in (getattr(instance, "named_ports", None) or {}).items()
         if getattr(band, "base", None) is not None
     }
-    override = (peer_hosts or {}).get(getattr(instance, "role", None))
     if not managed:
-        ip = override or addresses.get(getattr(instance, "worker_id", None))
+        ip = addresses.get(getattr(instance, "worker_id", None))
         port = getattr(instance, "port", None)
         if ip and port:
             yield ip, int(port), ports
@@ -96,26 +84,19 @@ def instance_router_peers(
         peer_ports = dict(ports)
         if ranked_bootstrap:
             peer_ports["bootstrap"] = bootstrap.base + endpoint.dp_rank
-        yield (
-            override or addresses[endpoint.worker_id],
-            endpoint.port,
-            peer_ports,
-        )
+        yield addresses[endpoint.worker_id], endpoint.port, peer_ports
 
 
 def active_router_peers(
     instances: Sequence[object],
     group_id: Optional[str],
     worker_ip_by_id: Optional[Mapping[int, str]] = None,
-    peer_hosts: Optional[Mapping[str, str]] = None,
 ) -> Iterator[Tuple[object, str, int, Dict[str, int]]]:
     """Yield reachable, non-draining GPU members of one generation."""
     for instance in instances:
         if getattr(instance, "group_id", None) != group_id:
             continue
-        for ip, port, ports in instance_router_peers(
-            instance, worker_ip_by_id, peer_hosts
-        ):
+        for ip, port, ports in instance_router_peers(instance, worker_ip_by_id):
             yield instance, ip, port, ports
 
 
@@ -123,7 +104,6 @@ def router_peer_snapshot(
     instances: Sequence[object],
     group_id: Optional[str],
     worker_ip_by_id: Optional[Mapping[int, str]] = None,
-    peer_hosts: Optional[Mapping[str, str]] = None,
 ) -> List[Dict[str, Any]]:
     """Record peer identities, addresses and bootstrap ports used at startup.
 
@@ -132,7 +112,7 @@ def router_peer_snapshot(
     """
     result = []
     for instance, ip, port, ports in active_router_peers(
-        instances, group_id, worker_ip_by_id, peer_hosts
+        instances, group_id, worker_ip_by_id
     ):
         restarted = getattr(instance, "last_restart_time", None)
         result.append(

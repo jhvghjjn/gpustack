@@ -448,9 +448,10 @@ modes:
     # The managed router reuses the engine image. Bundled CUDA 0.27.1 and
     # 0.29.0 runners provide vllm-router 0.1.15, including Mooncake bootstrap.
     backend_versions: '>=0.27.1'
-    # NVIDIA ships the connector in its bundled runner; MetaX and Hygon vLLM
-    # images provide MooncakeConnector as well. On those vendors roles must
-    # supply an image (and router image) carrying the matching runtime.
+    # NVIDIA ships the connector in its bundled runner. Vendor vLLM 0.32
+    # images (MetaX/Hygon) also provide MooncakeConnector over the standardized
+    # 4D LBHNC KV cache layout; those roles supply their vendor image and can
+    # override the router image when it is not bundled in the engine image.
     gpu_filters:
       vendor: [nvidia, metax, hygon]
     preferred: false
