@@ -50,6 +50,7 @@ def _local():
     [
         ((("nvidia", None),), None),
         ((("amd", None),), None),
+        ((("metax", None),), None),
         ((("ascend", "Ascend910B3"),), None),
         ((("ascend", "Ascend910B3"),), "0.23.0"),
         # One capable NPU in the cluster is enough: the deployment can land
@@ -150,7 +151,7 @@ def test_other_vendor_is_reported():
     )
 
     assert message is not None
-    assert "NVIDIA, AMD or Ascend" in message
+    assert "NVIDIA, AMD, Ascend or MetaX" in message
 
 
 @pytest.mark.parametrize(

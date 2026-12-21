@@ -303,10 +303,10 @@ This feature works for certain backends and frameworks only.
 
 #### Compatibility Matrix
 
-| Backend | Framework        |
-| ------- | ---------------- |
-| vLLM    | CUDA, ROCm, CANN |
-| SGLang  | CUDA, ROCm, CANN |
+| Backend | Framework             |
+| ------- | --------------------- |
+| vLLM    | CUDA, ROCm, CANN, MACA |
+| SGLang  | CUDA, ROCm, CANN      |
 
 With vLLM on CANN, extended KV cache requires vLLM Ascend v0.21.0 or later and is not available on Atlas 300I Duo (310P).
 

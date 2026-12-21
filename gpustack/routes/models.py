@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import logging
 import math
 import traceback
@@ -2464,6 +2465,34 @@ def _validate_categories_update(model_in: ModelUpdate, stored: Model) -> None:
             raise BadRequestException(message=f"Invalid category: {category}")
 
 
+def _preserve_role_owned_fields(model_in: ModelUpdate, stored: Model) -> None:
+    """Keep role-owned payloads that an edit form does not round-trip.
+
+    The deployment form edits the override fields it renders and omits
+    role-level ``files``, ``host_mounts`` and ``peer_host`` from its
+    submission. Those are deployment plumbing (runtime patches, vendor runtime
+    mounts and tunnel/forwarding addresses), not form fields, so an omitted
+    value inherits the stored role's value. An explicit value, including null,
+    still replaces it.
+    """
+    if "roles" not in model_in.model_fields_set or model_in.roles is None:
+        return
+    stored_roles = {role.name: role for role in (stored.roles or [])}
+    for role in model_in.roles:
+        previous = stored_roles.get(role.name)
+        if previous is None:
+            continue
+        for field in ("files", "host_mounts", "peer_host"):
+            if field in role.model_fields_set:
+                continue
+            value = getattr(previous, field, None)
+            setattr(
+                role,
+                field,
+                copy.deepcopy(value) if value is not None else None,
+            )
+
+
 async def _apply_model_update(
     session: AsyncSession, ctx: TenantContext, model: Model, model_in: ModelUpdate
 ) -> Model:
@@ -2475,6 +2504,7 @@ async def _apply_model_update(
         ctx, session, model_in.cluster_id, model.owner_principal_id
     )
     _validate_categories_update(model_in, model)
+    _preserve_role_owned_fields(model_in, model)
 
     # Runtime settings belong to their backend. Validate a backend switch
     # against its replacement settings, while preserving fields explicitly

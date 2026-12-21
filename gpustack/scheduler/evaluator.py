@@ -921,10 +921,9 @@ def evaluate_local_extended_kv_cache(
     )
 
     def supported(gpu) -> bool:
-        if gpu.vendor in (
-            ManufacturerEnum.NVIDIA.value,
-            ManufacturerEnum.AMD.value,
-        ):
+        from gpustack.utils.vllm_kv_cache import local_lmcache_supported_vendor
+
+        if local_lmcache_supported_vendor(gpu.vendor):
             return True
         if gpu.vendor == ManufacturerEnum.ASCEND.value:
             return (
@@ -958,8 +957,8 @@ def evaluate_local_extended_kv_cache(
         return " ".join(sorted(reasons))
 
     return (
-        "Extended KV cache with the vLLM backend requires NVIDIA, AMD or "
-        "Ascend devices but none are available."
+        "Extended KV cache with the vLLM backend requires NVIDIA, AMD, Ascend "
+        "or MetaX devices but none are available."
     )
 
 

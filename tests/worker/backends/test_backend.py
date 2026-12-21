@@ -1486,6 +1486,7 @@ def test_vllm_legacy_local_kv_cache_behavior_unchanged():
     env = {}
     backend._set_lmcache_env(env)
     assert env == {
+        "PYTHONHASHSEED": "0",
         "LMCACHE_CHUNK_SIZE": "256",
         "LMCACHE_MAX_LOCAL_CPU_SIZE": "4",
     }
@@ -1504,7 +1505,98 @@ def test_vllm_local_kv_cache_ram_ratio_sizes_from_vram_claim():
 
     env = {}
     backend._set_lmcache_env(env)
-    assert env == {"LMCACHE_MAX_LOCAL_CPU_SIZE": "12"}
+    assert env == {
+        "PYTHONHASHSEED": "0",
+        "LMCACHE_MAX_LOCAL_CPU_SIZE": "12",
+    }
+
+
+def test_vllm_local_kv_cache_multinode_lookup_server_setting():
+    backend = _vllm_backend_with_kv_cache(
+        ExtendedKVCacheConfig(enabled=True, ram_size=4, chunk_size=256)
+    )
+
+    env = {}
+    backend._set_lmcache_env(env, is_distributed=True)
+    assert env == {
+        "PYTHONHASHSEED": "0",
+        "LMCACHE_LOOKUP_SERVER_WORKER_IDS": "0",
+        "LMCACHE_CHUNK_SIZE": "256",
+        "LMCACHE_MAX_LOCAL_CPU_SIZE": "4",
+    }
+
+
+def test_vllm_local_kv_cache_respects_explicit_lookup_env():
+    backend = _vllm_backend_with_kv_cache(
+        ExtendedKVCacheConfig(enabled=True, ram_size=4)
+    )
+
+    env = {
+        "PYTHONHASHSEED": "1",
+        "LMCACHE_LOOKUP_SERVER_WORKER_IDS": "0,1,2,3",
+    }
+    backend._set_lmcache_env(env, is_distributed=True)
+    assert env["PYTHONHASHSEED"] == "1"
+    assert env["LMCACHE_LOOKUP_SERVER_WORKER_IDS"] == "0,1,2,3"
+
+
+def test_vllm_local_kv_cache_metax_uses_lmcache_connector():
+    backend = _vllm_backend_with_kv_cache(
+        ExtendedKVCacheConfig(enabled=True, ram_size=4, chunk_size=256),
+        device_info=("maca", None, None),
+    )
+
+    assert backend._build_extended_kv_cache_arguments(None) == [
+        "--kv-transfer-config",
+        '{"kv_connector":"LMCacheConnectorV1","kv_role":"kv_both"}',
+    ]
+
+
+def test_vllm_pd_local_kv_cache_injects_multiconnector_stats_patch(monkeypatch):
+    backend = _vllm_backend_with_kv_cache(
+        ExtendedKVCacheConfig(enabled=True, ram_size=4),
+        device_info=("maca", None, None),
+    )
+    backend._model.disaggregation = types.SimpleNamespace(mode="vllm-mooncake")
+    backend._model_instance.role = "prefill"
+    monkeypatch.setattr(
+        InferenceServer, "_get_configured_files", lambda self: []
+    )
+    monkeypatch.setattr(
+        InferenceServer,
+        "_get_serving_command_script",
+        lambda self, env: '#!/bin/sh\n\nexec "$@"\n',
+    )
+
+    files = backend._get_configured_files()
+    patch_files = [
+        item
+        for item in files
+        if getattr(item, "path", None)
+        == "/gpustack/vllm_multi_connector_patch.py"
+    ]
+    assert len(patch_files) == 1
+    assert "MultiConnectorPromMetrics" in (patch_files[0].content or "")
+
+    script = backend._get_serving_command_script({})
+    assert script is not None
+    assert "/gpustack/vllm_multi_connector_patch.py" in script
+    assert script.rstrip().endswith('exec "$@"')
+
+
+def test_vllm_plain_local_kv_cache_does_not_inject_multiconnector_patch(monkeypatch):
+    backend = _vllm_backend_with_kv_cache(
+        ExtendedKVCacheConfig(enabled=True, ram_size=4),
+        device_info=("maca", None, None),
+    )
+    backend._model.disaggregation = None
+    backend._model_instance.role = None
+    monkeypatch.setattr(
+        InferenceServer, "_get_serving_command_script", lambda self, env: None
+    )
+
+    assert not backend._needs_vllm_multi_connector_stats_patch()
+    assert backend._get_serving_command_script({}) is None
 
 
 def test_vllm_ascend_local_kv_cache_wires_npu_offload_connector():

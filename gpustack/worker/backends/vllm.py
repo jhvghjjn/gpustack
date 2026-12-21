@@ -19,6 +19,7 @@ from gpustack_runtime.deployer import (
 )
 from gpustack_runtime.deployer.__utils__ import compare_versions
 from gpustack_runtime.detector import ManufacturerEnum, manufacturer_to_backend
+from gpustack_runtime.envs import to_bool
 from gpustack.schemas.models import (
     BackendEnum,
     ModelInstance,
@@ -46,7 +47,10 @@ from gpustack.utils.command import (
 )
 from gpustack.utils.envs import sanitize_env
 from gpustack.utils.unit import byte_to_gib
-from gpustack.utils.vllm_kv_cache import ascend_local_kv_cache_unsupported_reason
+from gpustack.utils.vllm_kv_cache import (
+    ascend_local_kv_cache_unsupported_reason,
+    local_lmcache_supported_framework,
+)
 from gpustack.utils.vllm_topology import (
     MultinodeShape,
     MultinodeUserParallelism,
@@ -1282,7 +1286,7 @@ class VLLMServer(InferenceServer):
         self._set_cache_env(env, "VLLM_CACHE_ROOT", "vllm")
 
         # Apply LMCache environment variables if extended KV cache is enabled
-        self._set_lmcache_env(env)
+        self._set_lmcache_env(env, is_distributed=is_distributed)
 
         # Apply distributed environment variables
         if is_distributed:
@@ -1294,7 +1298,68 @@ class VLLMServer(InferenceServer):
 
         return env
 
-    def _set_lmcache_env(self, env: Dict[str, str]):
+    def _needs_vllm_multi_connector_stats_patch(self) -> bool:
+        """Whether this member runs MultiConnector with a local KV cache.
+
+        vLLM's MultiConnector combines the PD connector descriptor and the
+        local extended-cache descriptor. On vLLM builds whose MooncakeConnector
+        emits stats without registering Prometheus metrics, observing those
+        stats trips an assertion before the first request can complete. The
+        pre-exec compatibility patch below covers that combination; plain
+        single-connector deployments never need it.
+        """
+        extended = getattr(self._model, "extended_kv_cache", None)
+        if not (extended and extended.is_local()):
+            return False
+        if not getattr(self._model, "disaggregation", None):
+            return False
+        return getattr(self._model_instance, "role", None) in (
+            "prefill",
+            "decode",
+        )
+
+    def _get_configured_files(self) -> List[ContainerFile]:
+        files = list(super()._get_configured_files())
+        if self._needs_vllm_multi_connector_stats_patch():
+            script_path = Path(__file__).with_name("vllm_multi_connector_patch.py")
+            files.append(
+                ContainerFile(
+                    path="/gpustack/vllm_multi_connector_patch.py",
+                    content=script_path.read_text(encoding="utf-8"),
+                    mode=0o444,
+                )
+            )
+        return files
+
+    def _get_serving_command_script(
+        self, env: Dict[str, str]
+    ) -> Optional[str]:
+        script = super()._get_serving_command_script(env)
+        if not self._needs_vllm_multi_connector_stats_patch():
+            return script
+        if env and to_bool(
+            env.get("GPUSTACK_MODEL_SERVING_COMMAND_SCRIPT_DISABLED", "0")
+        ):
+            logger.warning(
+                "Model serving command script is disabled; vLLM MultiConnector "
+                "stats compatibility patch will not be applied."
+            )
+            return script
+        patch_step = (
+            "if command -v python3 >/dev/null 2>&1; then\n"
+            "    python3 /gpustack/vllm_multi_connector_patch.py || true\n"
+            "fi\n\n"
+        )
+        if not script:
+            return "#!/bin/sh\n\n" + patch_step + 'exec "$@"\n'
+        marker = 'exec "$@"'
+        if marker in script:
+            return script.replace(marker, patch_step + marker, 1)
+        return script + "\n" + patch_step
+
+    def _set_lmcache_env(
+        self, env: Dict[str, str], *, is_distributed: bool = False
+    ):
         """
         Set up LMCache environment variables if extended KV cache is enabled.
         """
@@ -1323,6 +1388,24 @@ class VLLMServer(InferenceServer):
             # and takes its sizing from --kv-transfer-config; LMCache reads
             # none of these variables there.
             return
+        if not local_lmcache_supported_framework(vendor):
+            # No LMCache connector is injected on these frameworks, so leave
+            # the environment untouched as well.
+            return
+
+        # LMCache's token hasher falls back to Python's builtin hash when the
+        # engine's hash function cannot be loaded. Without a pinned seed each
+        # engine process hashes chunks differently and the scheduler/worker
+        # lookup never matches the saved chunks.
+        env.setdefault("PYTHONHASHSEED", "0")
+
+        if is_distributed:
+            # LMCache discovers sibling lookup servers through per-node
+            # /tmp ZMQ IPC sockets. A member spanning workers cannot reach
+            # the other host's socket, so restrict the scheduler to the
+            # local rank 0 lookup server; the engine's own executor still
+            # fans the load/save out to all ranks.
+            env.setdefault("LMCACHE_LOOKUP_SERVER_WORKER_IDS", "0")
 
         if extended_kv_cache.chunk_size and extended_kv_cache.chunk_size > 0:
             env["LMCACHE_CHUNK_SIZE"] = str(extended_kv_cache.chunk_size)
@@ -1812,12 +1895,9 @@ class VLLMServer(InferenceServer):
         if vendor == manufacturer_to_backend(ManufacturerEnum.ASCEND):
             return self._build_ascend_local_kv_cache_arguments(arch_family)
 
-        if vendor not in {
-            manufacturer_to_backend(ManufacturerEnum.NVIDIA),
-            manufacturer_to_backend(ManufacturerEnum.AMD),
-        }:
+        if not local_lmcache_supported_framework(vendor):
             logger.warning(
-                "Local extended KV cache for vLLM is only supported on NVIDIA, AMD and Ascend devices. Skipping KV cache offload configuration."
+                "Local extended KV cache for vLLM is only supported on NVIDIA, AMD, Ascend and MetaX devices. Skipping KV cache offload configuration."
             )
             return []
 
