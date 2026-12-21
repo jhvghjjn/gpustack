@@ -2474,10 +2474,18 @@ def _preserve_role_owned_fields(model_in: ModelUpdate, stored: Model) -> None:
     mounts and tunnel/forwarding addresses), not form fields, so an omitted
     value inherits the stored role's value. An explicit value, including null,
     still replaces it.
+
+    The same form also clears a role's engine/image override when its backend
+    selector is left on the inherited value, even for a deployment whose roles
+    were configured with per-vendor images. If every launch override on the
+    submitted role is empty while the stored role had one, keep the stored
+    engine/image set instead of collapsing the member onto the model-level
+    default image (which may not exist for its vendor).
     """
     if "roles" not in model_in.model_fields_set or model_in.roles is None:
         return
     stored_roles = {role.name: role for role in (stored.roles or [])}
+    launch_fields = ("backend", "backend_version", "image_name", "run_command")
     for role in model_in.roles:
         previous = stored_roles.get(role.name)
         if previous is None:
@@ -2491,6 +2499,12 @@ def _preserve_role_owned_fields(model_in: ModelUpdate, stored: Model) -> None:
                 field,
                 copy.deepcopy(value) if value is not None else None,
             )
+        submitted_launch = [getattr(role, field, None) for field in launch_fields]
+        if all(value in (None, "") for value in submitted_launch):
+            for field in launch_fields:
+                value = getattr(previous, field, None)
+                if value not in (None, ""):
+                    setattr(role, field, copy.deepcopy(value))
 
 
 async def _apply_model_update(
