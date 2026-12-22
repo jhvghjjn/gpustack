@@ -87,7 +87,7 @@ curl http://your-newapi-url/v1/chat/completions \
 
 ## Using the GPUStack Billing Console
 
-GPUStack can expose a lightweight, built-in billing console backed by the NewAPI admin API. It provides model pricing, API token management, consume log summaries, token usage and cost visualization without exposing the GPUStack gateway API key to customers.
+GPUStack ships a billing console page in the GPUStack UI backed by the NewAPI admin API. It provides model pricing, API token management, consume log summaries, token usage and cost visualization without exposing the GPUStack gateway API key to customers.
 
 Configure the server with:
 
@@ -99,13 +99,13 @@ export GPUSTACK_NEW_API_PASSWORD=your-newapi-admin-password
 # export GPUSTACK_NEW_API_ADMIN_TOKEN=...
 ```
 
-Restart the GPUStack server, sign in to GPUStack as a platform administrator, and open:
+Restart the GPUStack server, sign in to GPUStack as a platform administrator, and open **Usage > Billing** in the GPUStack UI:
 
 ```
-http://your-gpustack-url/billing
+http://your-gpustack-url/#/usage/billing
 ```
 
-The console uses the existing GPUStack admin session. It talks to these admin-only BFF endpoints:
+The legacy `http://your-gpustack-url/billing` URL redirects to the same page. The console is a native page in the GPUStack UI (`gpustack-ui`, `src/pages/billing`) built with the same Ant Design components as the other GPUStack pages. It uses the existing GPUStack admin session and talks to these admin-only BFF endpoints:
 
 - `GET /v2/billing/status` – NewAPI connectivity and quota settings.
 - `GET /v2/billing/overview` – aggregated tokens, requests, quota and USD cost (by model, token and day), plus recent consume logs.

@@ -171,17 +171,16 @@ def app(fake_client, monkeypatch):
     return app
 
 
-def test_billing_status_and_page(app):
+def test_billing_status_and_legacy_page_redirect(app):
     with TestClient(app) as client:
         status = client.get("/v2/billing/status")
         assert status.status_code == 200
         assert status.json()["connected"] is True
         assert status.json()["version"] == "v1.0.0-rc.53"
 
-        page = client.get("/billing")
-        assert page.status_code == 200
-        assert "计费中心" in page.text
-        assert "/v2/billing/overview" in page.text
+        page = client.get("/billing", follow_redirects=False)
+        assert page.status_code == 307
+        assert page.headers["location"] == "/#/usage/billing"
 
 
 def test_billing_status_reports_not_configured():

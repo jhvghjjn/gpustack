@@ -1,22 +1,19 @@
-"""Built-in billing console page.
+"""Compatibility redirect for the old standalone billing URL.
 
-The page is shipped with the server and uses the same-origin GPUStack admin
-session, so it needs no separate frontend build or static-file deployment.
+The billing console now ships as a native page in the GPUStack UI (Usage >
+Billing, hash route ``/#/usage/billing``), so there is no separate static
+HTML asset to serve here.  Keep ``/billing`` as a redirect so bookmarks and
+scripted links from earlier builds still land on the right screen.
 """
 
-from pathlib import Path
-
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 
 router = APIRouter()
 
-_BILLING_HTML = Path(__file__).resolve().parents[1] / "assets" / "billing.html"
+BILLING_UI_PATH = "/#/usage/billing"
 
 
-@router.get("/billing", response_class=HTMLResponse, include_in_schema=False)
-async def billing_page() -> HTMLResponse:
-    return HTMLResponse(
-        _BILLING_HTML.read_text(encoding="utf-8"),
-        headers={"Cache-Control": "no-cache"},
-    )
+@router.get("/billing", include_in_schema=False)
+async def billing_page() -> RedirectResponse:
+    return RedirectResponse(url=BILLING_UI_PATH, status_code=307)
