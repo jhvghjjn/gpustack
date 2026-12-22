@@ -179,6 +179,18 @@ warning.
 
     Non-DST zones (UTC, `Asia/Shanghai`, …) are exact and unaffected.
 
+### New API Billing Integration
+
+The built-in billing console at `/billing` uses a New API backend for model pricing, API tokens, consume logs and cost aggregation. All credentials are server-side only; the billing API never returns the New API admin token or channel keys.
+
+| Variable | Description | Default | Applies to |
+| --- | --- | --- | --- |
+| `GPUSTACK_NEW_API_URL` | New API base URL, without `/v1` (for example `http://127.0.0.1:3000`). Empty disables the integration. | (empty) | Server |
+| `GPUSTACK_NEW_API_ADMIN_TOKEN` | New API admin access token. Takes precedence over username/password. | (empty) | Server |
+| `GPUSTACK_NEW_API_USERNAME` | New API admin username used to obtain an access token when `GPUSTACK_NEW_API_ADMIN_TOKEN` is unset. | `root` | Server |
+| `GPUSTACK_NEW_API_PASSWORD` | New API admin password used with `GPUSTACK_NEW_API_USERNAME`. | (empty) | Server |
+| `GPUSTACK_NEW_API_TIMEOUT_SECONDS` | Timeout for New API admin requests. | `15` | Server |
+
 ### Cluster Configuration
 
 | Variable                              | Description                                                                                                     | Default | Applies to |
