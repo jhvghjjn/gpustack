@@ -27,6 +27,7 @@ from gpustack.schemas.models import (
     ModelUpdate,
     PDRevisionState,
     PDRevisionStatus,
+    RoleSpec,
 )
 from gpustack.schemas.principals import PrincipalType
 from gpustack.server.model_revisions import deployment_spec
@@ -362,6 +363,30 @@ def test_history_is_mounted_only_in_user_management_routes():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["backend", "roles"])
+async def test_rollback_restarts_when_legacy_spelling_changes_the_engine(
+    setup, save_boundary, monkeypatch, field
+):
+    setup.model.request_priority_mode = RequestPriorityModeEnum.AUTO
+    setup.model.backend = "vLLM"
+    if field == "roles":
+        setup.model.roles = [RoleSpec(name="decode", backend="vLLM")]
+    setup.target.spec = deployment_spec(setup.model)
+    if field == "roles":
+        setup.target.spec["roles"][0]["backend"] = "vllm"
+    else:
+        setup.target.spec["backend"] = "vllm"
+    restart = AsyncMock()
+    monkeypatch.setattr(model_routes, "_restart_after_save", restart)
+
+    await routes.rollback_model(
+        setup.session, setup.ctx, 1, ModelRollbackRequest(target_revision=1)
+    )
+
+    restart.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_noop_rollback_still_uses_update_validation(setup, monkeypatch):
     setup.target.spec = deployment_spec(setup.model)
     save = AsyncMock(return_value=setup.model)
@@ -685,12 +710,19 @@ async def test_worker_runtime_write_does_not_create_history(
     setup, save_boundary, monkeypatch
 ):
     setup.ctx.user.kind = PrincipalType.SYSTEM
+    setup.ctx.user.worker = SimpleNamespace(id=5, cluster_id=setup.model.cluster_id)
+    save_boundary.meta = {"max_model_len": 8192}
+    service = SimpleNamespace(update=AsyncMock())
+    monkeypatch.setattr(model_routes, "ModelService", lambda session: service)
     projection = AsyncMock(
         side_effect=AssertionError("runtime writes need no snapshot")
     )
     monkeypatch.setattr(model_routes, "deployment_spec", projection)
     await model_routes.save_model_update(
         setup.session, setup.ctx, setup.model, save_boundary
+    )
+    service.update.assert_awaited_once_with(
+        setup.model, {"meta": save_boundary.meta}, auto_commit=False
     )
     model_routes.ensure_baseline.assert_not_awaited()
     model_routes.record_update.assert_not_awaited()
@@ -699,7 +731,16 @@ async def test_worker_runtime_write_does_not_create_history(
 
 
 @pytest.mark.asyncio
-async def test_import_update_records_before_route_side_effects(setup, monkeypatch):
+@pytest.mark.parametrize("mandate", [None, "strict"])
+async def test_import_update_records_before_route_side_effects(
+    config, setup, monkeypatch, mandate
+):
+    monkeypatch.setattr(config, "scheduler_validation", mandate)
+    setup.model.scheduler_validation = "warn"
+    setup.model.roles = [
+        RoleSpec(name="prefill", scheduler_validation="warn"),
+        RoleSpec(name="decode", scheduler_validation="strict"),
+    ]
     monkeypatch.setattr(
         model_routes, "ensure_baseline", AsyncMock(return_value=setup.latest)
     )
@@ -713,16 +754,25 @@ async def test_import_update_records_before_route_side_effects(setup, monkeypatc
     service = SimpleNamespace(update=AsyncMock(side_effect=update))
     monkeypatch.setattr(model_routes, "ModelService", lambda _: service)
     monkeypatch.setattr(model_routes, "_own_model_routes", AsyncMock(return_value=[]))
-    from gpustack.schemas.models import ModelCreate
-
-    request = ModelCreate.model_validate(
-        {**setup.model.model_dump(), "env": {"EXAMPLE": "new"}}
+    entry = setup.model.model_dump(exclude={"scheduler_validation"})
+    entry.update(
+        env={"EXAMPLE": "new"},
+        roles=[
+            {"name": "decode", "scheduler_validation": None},
+            {"name": "prefill"},
+            {"name": "encoder", "scheduler_validation": "warn"},
+        ],
     )
+    request = ModelCreate.model_validate(entry)
     before = deepcopy(deployment_spec(setup.model))
     await model_routes._persist_model_update(setup.session, setup.model, request, 99)
     assert record.await_args.args[2] == before
     assert record.await_args.args[4] == 99
     assert setup.model.env == {"EXAMPLE": "new"}
+    assert setup.model.scheduler_validation == ("warn" if mandate else None)
+    assert [role.scheduler_validation for role in setup.model.roles] == (
+        ["strict", "warn", None] if mandate else [None, None, "warn"]
+    )
     setup.session.commit.assert_not_awaited()
 
 
@@ -740,6 +790,8 @@ async def test_worker_report_on_bound_plan_only_updates_metadata(
     setup.model.pd_revision_state = PDRevisionState(
         running_revision_id=2, target_revision_id=3, execution_id="qa"
     )
+    setup.model.scheduler_validation = "warn"
+    setup.model.roles = [RoleSpec(name="prefill", scheduler_validation="warn")]
     setup.model.meta = {
         'user_note': 'saved after the worker read the model',
         DECISION_IMAGE_INPUT_META_KEY: 'images',
@@ -756,6 +808,8 @@ async def test_worker_report_on_bound_plan_only_updates_metadata(
         {
             **setup.model.model_dump(),
             "backend_version": "reported",
+            "scheduler_validation": "strict",
+            "roles": [{"name": "prefill", "scheduler_validation": None}],
             "meta": {"max_model_len": 2048, DECISION_IMAGE_INPUT_META_KEY: "assets"},
         }
     )
@@ -769,6 +823,8 @@ async def test_worker_report_on_bound_plan_only_updates_metadata(
             {"meta": {**setup.model.meta, "max_model_len": 2048}},
             auto_commit=False,
         )
+        assert setup.model.scheduler_validation == "warn"
+        assert setup.model.roles[0].scheduler_validation == "warn"
         setup.session.commit.assert_awaited_once()
     else:
         with pytest.raises(ForbiddenException) as forbidden:

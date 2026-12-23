@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from gpustack.schemas.inference_backend import InferenceBackend
 from gpustack.schemas.model_evaluations import ModelEvaluationResult
 from gpustack.schemas.model_sets import ModelSet, ModelSetPublic, ModelSpec
 from gpustack.schemas.models import ModelSource, SourceEnum
@@ -816,6 +817,42 @@ def test_a_modelscope_catalog_takes_the_upstream_recipes_modelscope_has():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "home,upstream,visible",
+    [
+        (None, False, False),
+        ("https://huggingface.co/org/New-8B", False, True),
+        (None, True, True),
+    ],
+)
+async def test_custom_configurations_remain_identifiable_without_creating_a_card(
+    monkeypatch, home, upstream, visible
+):
+    variants = [
+        variant("maintained", origin={"source": service.MAINTAINED_RECIPE_SOURCE}),
+        variant("mine", origin={"source": "custom"}),
+    ]
+    if upstream:
+        variants.append(variant("upstream"))
+    recipe = Recipe(
+        name="org/New-8B",
+        title="New-8B",
+        home=home,
+        models=[{"repo_id": "org/New-8B"}],
+        variants=variants,
+    )
+    index = service.RecipeIndex.build([recipe])
+    monkeypatch.setattr(service, "load_recipe_index", AsyncMock(return_value=index))
+
+    source = ModelSource(source="huggingface", huggingface_repo_id=recipe.name)
+    (match,) = (await service.identify(None, source, [])).matches
+    assert match.matched_by == RecipeMatchedByEnum.REPO_ID
+    assert "mine" in match.variants
+    cards = await service.catalog_with_recipes(None, [])
+    assert [card.name for card in cards] == ([recipe.title] if visible else [])
+
+
+@pytest.mark.asyncio
 async def test_the_catalog_lists_its_sets_with_their_recipes_and_the_upstream_models(
     recipe_index, monkeypatch
 ):
@@ -987,6 +1024,29 @@ def test_the_highest_available_version_the_variant_admits_is_chosen(
 ):
     available = {"0.29.0", "0.31.0", "0.33.0", "not-a-version"}
     assert service.resolve_version(specifier, available) == expected
+
+
+def test_recipe_versions_match_declared_frameworks():
+    backend = InferenceBackend.model_validate(
+        {
+            "backend_name": "vendor-custom",
+            "version_configs": {
+                "v1-custom": {"custom_framework": " CUDA "},
+                "v2-custom": {"built_in_frameworks": ["RoCm", "CuDa"]},
+                "v3-custom": {"built_in_frameworks": [" CPU "]},
+                "v4-custom": {"custom_framework": "rocm"},
+                "v5-custom": {},
+            },
+        }
+    )
+    backends = service.BackendCatalog([backend], runners(("cuda", "vllm", "0.31.0")))
+
+    assert backends.versions(backend.backend_name, [gpu()]) == {
+        "v1-custom",
+        "v2-custom",
+        "v3-custom",
+    }
+    assert backends.versions(backend.backend_name, []) == {"v3-custom"}
 
 
 def test_versions_are_read_for_the_cards_the_variant_runs_on():
@@ -1672,6 +1732,18 @@ def test_upstream_variants_no_version_gpustack_runs_satisfies_are_not_offered():
     (recipe,) = kept
     assert recipe.name == RECIPE.name
     assert [v.backend for v in recipe.variants] == ["vLLM", "vLLM"]
+
+
+def test_unconstrained_maintained_profile_requires_an_available_runner():
+    profile = variant(
+        "maintained",
+        backend_version=None,
+        origin={"source": service.MAINTAINED_RECIPE_SOURCE},
+    )
+    recipe = Recipe.model_validate({**RECIPE.model_dump(), "variants": [profile]})
+    assert service.runnable_upstream([recipe], {}) == []
+    versions = {("vLLM", "nvidia", None): {"0.30.0"}}
+    assert service.runnable_upstream([recipe], versions) == [recipe]
 
 
 def test_ones_own_configurations_are_kept_whatever_version_they_name():
