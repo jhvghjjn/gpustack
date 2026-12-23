@@ -14,3 +14,12 @@ dist/
 # Offline docs are built in their own stage.
 gpustack/help/
 mkdocs.offline.generated.yml
+
+# Frontend dependencies and generated output are rebuilt in the ui stage.
+frontend/node_modules/
+frontend/dist/
+frontend/.cache/
+frontend/.mfsu/
+frontend/src/.umi/
+frontend/src/.umi-production/
+frontend/src/.umi-test/

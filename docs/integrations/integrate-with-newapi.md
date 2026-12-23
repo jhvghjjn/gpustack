@@ -105,7 +105,7 @@ Restart the GPUStack server, sign in to GPUStack as a platform administrator, an
 http://your-gpustack-url/#/usage/billing
 ```
 
-The legacy `http://your-gpustack-url/billing` URL redirects to the same page. The console is a native page in the GPUStack UI (`gpustack-ui`, `src/pages/billing`) built with the same Ant Design components as the other GPUStack pages. It uses the existing GPUStack admin session and talks to these admin-only BFF endpoints:
+The legacy `http://your-gpustack-url/billing` URL redirects to the same page. The console is a native page in the GPUStack UI (`frontend/src/pages/billing` in this repository) built with the same Ant Design components as the other GPUStack pages. It uses the existing GPUStack admin session and talks to these admin-only BFF endpoints:
 
 - `GET /v2/billing/status` – NewAPI connectivity and quota settings.
 - `GET /v2/billing/overview` – aggregated tokens, requests, quota and USD cost (by model, token and day), plus recent consume logs.

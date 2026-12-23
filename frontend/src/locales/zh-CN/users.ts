@@ -1,0 +1,62 @@
+export default {
+  'users.title': '用户',
+  'users.button.create': '添加用户',
+  'users.form.edit': '编辑用户',
+  'users.form.create': '添加用户',
+  'users.table.username': '用户名',
+  'users.table.role': '角色',
+  'users.table.status': '状态',
+  'users.status.active': '启用',
+  'users.status.inactive': '停用',
+  'users.form.active': '启用账户',
+  'users.form.active.description': '启用或禁用此用户账户',
+  'users.form.fullname': '全名',
+  'users.form.source': '来源',
+  'users.form.source.local': '本地',
+  'users.form.source.tip.switchToLocal':
+    '切换到本地需要设置新密码,之后用户将通过标准登录表单登录。',
+  'users.form.source.tip.switchToExternal':
+    '切换到外部来源会清除该用户的本地密码,之后用户将通过所配置的身份提供商登录。',
+  'users.table.user': '用户',
+  'users.form.admin': '管理员',
+  'users.form.user': '普通用户',
+  'users.form.newpassword': '新密码',
+  'users.form.currentpassword': '当前密码',
+  'users.form.updatepassword': '修改密码',
+  'users.form.rule.password':
+    '包含大小写字母、数字和特殊字符（!@#$%^&*_+.），6至64个字符，不允许有空格',
+  'users.password.uppcase': '至少包含一个大写字母',
+  'users.password.lowercase': '至少包含一个小写字母',
+  'users.password.number': '至少包含一个数字',
+  'users.password.special': '至少包含一个特殊字符',
+  'users.password.length': '长度在6至64个字符之间',
+  'users.password.modify.title': '修改密码',
+  'users.password.modify.description': '为了确保您的账户安全，请修改初始密码',
+  'users.password.modify.tips': '定期更新密码有助于保护账户安全。',
+  'users.password.confirm': '确认新密码',
+  'users.password.confirm.empty': '请确认新密码',
+  'users.password.confirm.error': '两次输入的密码不一致',
+  'users.login.title': '登录',
+  'users.version.islatest': 'GPUStack {version} 已是最新版本',
+  'users.version.update': 'GPUStack {version} 版本可供更新',
+  'users.settings.title': '用户设置',
+  'users.status.activate': '启用账户',
+  'users.status.deactivate': '停用账户',
+  'users.status.inactiveAccount': '停用账户',
+  'users.login.getInitialPassword':
+    '在 GPUStack Server 节点运行以下命令以获取初始管理员密码。',
+  'users.login.dockerContainerHint':
+    '按快速入门安装时，请将 gpustack-server 换成 gpustack。如使用自定义名称，请运行 docker ps 查看服务端容器名称或 ID。',
+  'requestPriority.policy.decrease_only': '只降不升',
+  'requestPriority.policy.ceiling': '上限内自选',
+  'requestPriority.policy.fixed': '固定',
+  'users.table.requestPriority': '优先级档位',
+  'users.table.requestPriority.tips':
+    '该用户的请求以哪个档位调度，以及其名下 API 密钥可在多大范围内自行选择。',
+  'users.form.requestPriority': '优先级档位',
+  'users.form.requestPriority.description':
+    '该用户的请求以这个档位调度，数值越大越紧急。新建用户使用默认档位。',
+  'users.form.requestPriorityPolicy': 'API 密钥策略',
+  'users.form.requestPriorityPolicy.description':
+    '只降不升：密钥默认使用用户档位，可以调低。上限内自选：密钥默认使用 baseline，可以调高到用户档位。固定：密钥始终使用用户档位。'
+};

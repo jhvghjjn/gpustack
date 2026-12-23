@@ -4,6 +4,10 @@
 
 1. Install Python (version 3.11 to 3.12).
 2. Run a database (PostgreSQL or MySQL).
+3. For building the bundled UI, install Node.js 22 and pnpm 9.3 (or enable
+   corepack). The UI source lives in `frontend/`; when pnpm is unavailable,
+   `hack/install.sh` falls back to downloading release UI assets unless
+   `UI_BUILD_FROM_SOURCE=false` is set.
 
 For example, to run a PostgreSQL database using Docker:
 ```bash
@@ -30,7 +34,17 @@ uv run gpustack start --database-url postgresql://postgres:mysecretpassword@loca
 make build
 ```
 
-And check artifacts in `dist`.
+`make build` builds the UI from `frontend/` into `gpustack/ui/`, packages the
+Helm chart, and builds the Python wheel. Check the artifacts in `dist`.
+
+For frontend-only development:
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev      # http://localhost:9000
+pnpm build    # outputs frontend/dist/
+```
 
 ## Test
 

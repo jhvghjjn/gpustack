@@ -28,8 +28,35 @@ function download_ui() {
     return
   fi
 
-  local default_tag="latest"
   local ui_path="${ROOT_DIR}/gpustack/ui"
+  local frontend_path="${ROOT_DIR}/frontend"
+
+  if [[ "${UI_BUILD_FROM_SOURCE:-true}" == "true" && -f "${frontend_path}/package.json" ]]
+  then
+    local pnpm_cmd=()
+    if command -v corepack >/dev/null 2>&1; then
+      pnpm_cmd=(corepack pnpm)
+    elif command -v pnpm >/dev/null 2>&1; then
+      pnpm_cmd=(pnpm)
+    fi
+
+    if [[ ${#pnpm_cmd[@]} -gt 0 ]]; then
+      gpustack::log::info "building UI assets from frontend/"
+      rm -rf "${ui_path}" "${frontend_path}/dist"
+      (
+        cd "${frontend_path}"
+        "${pnpm_cmd[@]}" install --frozen-lockfile
+        "${pnpm_cmd[@]}" build
+      )
+      mkdir -p "${ui_path}"
+      cp -a "${frontend_path}/dist/." "${ui_path}/"
+      return
+    fi
+
+    gpustack::log::warn "corepack/pnpm not found, falling back to downloading UI assets"
+  fi
+
+  local default_tag="latest"
   local tmp_ui_path="${ui_path}/tmp"
   local tag="latest"
 

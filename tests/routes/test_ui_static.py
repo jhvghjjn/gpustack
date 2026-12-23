@@ -36,9 +36,9 @@ HELP_JA_PAGE = "<html>オフラインインストール</html>".encode()
 # build: a plain file whose URL has no directory form.
 SEARCH_INDEX = b'{"docs": []}\n' * 500
 
-# `hack/install.sh` downloads this, and skips it when UI_DOWNLOAD=false, so a
-# checkout can legitimately lack it. Only the test that builds the real app
-# needs it.
+# `hack/install.sh` builds this from frontend/ (or downloads release assets),
+# and skips it when UI_DOWNLOAD=false, so a checkout can legitimately lack it.
+# Only the test that builds the real app needs it.
 UI_DIR = Path(gpustack.__file__).parent / "ui"
 
 
