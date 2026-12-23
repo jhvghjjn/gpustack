@@ -30,6 +30,7 @@ gpustack/
   validation/     deployment configuration rules; pd/ groups PD validation
   server/         server runtime: controllers, event bus, services, collectors
   worker/         worker runtime, inference backends, benchmark and cache managers
+frontend/         browser console source (Umi + Ant Design); builds into gpustack/ui/
 hack/             the scripts behind every make target
 ```
 

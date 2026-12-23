@@ -48,6 +48,8 @@ from gpustack.routes import (
     token,
     benchmarks,
     benchmark_profiles,
+    billing,
+    billing_ui,
     model_provider,
     rerank,
     model_routes,
@@ -461,6 +463,11 @@ admin_routers = [
         "prefix": "/source-probe",
         "tags": ["Source Probe"],
     },
+    {
+        "router": billing.router,
+        "prefix": "/billing",
+        "tags": ["Billing"],
+    },
 ]
 
 for tr in tenant_routers:
@@ -603,6 +610,7 @@ api_router.include_router(
     prefix="/token-auth",
     include_in_schema=False,
 )
+api_router.include_router(billing_ui.router, include_in_schema=False)
 
 api_router.include_router(management_router)
 api_router.include_router(inference_router)

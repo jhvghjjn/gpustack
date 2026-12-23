@@ -643,6 +643,16 @@ METERED_USAGE_SEAL_GRACE_SECONDS = int(
     os.getenv("GPUSTACK_METERED_USAGE_SEAL_GRACE_SECONDS", 900)
 )
 
+# Optional New API billing backend integration.  Empty URL keeps the built-in
+# billing routes disabled and lets the UI report that it is not configured.
+# The admin token (or username/password fallback) is server-side only and is
+# never returned by the billing API.
+NEW_API_URL = os.getenv("GPUSTACK_NEW_API_URL", "").strip().rstrip("/")
+NEW_API_ADMIN_TOKEN = os.getenv("GPUSTACK_NEW_API_ADMIN_TOKEN", "").strip()
+NEW_API_USERNAME = os.getenv("GPUSTACK_NEW_API_USERNAME", "root").strip()
+NEW_API_PASSWORD = os.getenv("GPUSTACK_NEW_API_PASSWORD", "")
+NEW_API_TIMEOUT_SECONDS = float(os.getenv("GPUSTACK_NEW_API_TIMEOUT_SECONDS", "15"))
+
 DEFAULT_CLUSTER_KUBERNETES = (
     os.getenv("GPUSTACK_DEFAULT_CLUSTER_KUBERNETES", "false").lower() == "true"
 )

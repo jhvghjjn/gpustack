@@ -82,3 +82,36 @@ curl http://your-newapi-url/v1/chat/completions \
     "messages": [{"role": "user", "content": "Hello!"}]
   }'
 ```
+
+---
+
+## Using the GPUStack Billing Console
+
+GPUStack ships a billing console page in the GPUStack UI backed by the NewAPI admin API. It provides model pricing, API token management, consume log summaries, token usage and cost visualization without exposing the GPUStack gateway API key to customers.
+
+Configure the server with:
+
+```bash
+export GPUSTACK_NEW_API_URL=http://your-newapi-url
+export GPUSTACK_NEW_API_USERNAME=root
+export GPUSTACK_NEW_API_PASSWORD=your-newapi-admin-password
+# Or use a short-lived admin access token instead of username/password:
+# export GPUSTACK_NEW_API_ADMIN_TOKEN=...
+```
+
+Restart the GPUStack server, sign in to GPUStack as a platform administrator, and open **Usage > Billing** in the GPUStack UI:
+
+```
+http://your-gpustack-url/#/usage/billing
+```
+
+The legacy `http://your-gpustack-url/billing` URL redirects to the same page. The console is a native page in the GPUStack UI (`frontend/src/pages/billing` in this repository) built with the same Ant Design components as the other GPUStack pages. It uses the existing GPUStack admin session and talks to these admin-only BFF endpoints:
+
+- `GET /v2/billing/status` - NewAPI connectivity and quota settings.
+- `GET /v2/billing/overview` - aggregated tokens, requests, quota and USD cost (by model, token and day), plus recent consume logs.
+- `GET /v2/billing/models` - GPUStack models merged with NewAPI pricing.
+- `PUT /v2/billing/models/{model_name}/pricing` - update model ratio pricing.
+- `GET|POST /v2/billing/tokens` and `DELETE /v2/billing/tokens/{token_id}` - manage NewAPI API tokens.
+- `GET /v2/billing/channels` - channel summaries (secrets are never returned).
+
+Clients should only receive NewAPI `sk-...` tokens and call NewAPI's `/v1` endpoint. Keep the GPUStack gateway and its API keys on the internal network.

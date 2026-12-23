@@ -25,8 +25,53 @@ function Install-Dependency {
 }
 
 function Get-UI {
-    $defaultTag = "latest"
     $uiPath = Join-Path -Path $ROOT_DIR -ChildPath "gpustack/ui"
+    $frontendPath = Join-Path -Path $ROOT_DIR -ChildPath "frontend"
+
+    if ($env:UI_BUILD_FROM_SOURCE -ne "false" -and (Test-Path (Join-Path -Path $frontendPath -ChildPath "package.json"))) {
+        $hasCorepack = $null -ne (Get-Command "corepack" -ErrorAction Ignore)
+        $hasPnpm = $null -ne (Get-Command "pnpm" -ErrorAction Ignore)
+
+        if ($hasCorepack -or $hasPnpm) {
+            GPUStack.Log.Info "building UI assets from frontend/"
+            $null = Remove-Item -Recurse -Force $uiPath -ErrorAction Ignore
+            $null = Remove-Item -Recurse -Force (Join-Path -Path $frontendPath -ChildPath "dist") -ErrorAction Ignore
+
+            Push-Location -Path $frontendPath
+            try {
+                if ($hasCorepack) {
+                    corepack pnpm install --frozen-lockfile
+                }
+                else {
+                    pnpm install --frozen-lockfile
+                }
+                if ($LASTEXITCODE -ne 0) {
+                    GPUStack.Log.Fatal "failed to install frontend dependencies."
+                }
+
+                if ($hasCorepack) {
+                    corepack pnpm build
+                }
+                else {
+                    pnpm build
+                }
+                if ($LASTEXITCODE -ne 0) {
+                    GPUStack.Log.Fatal "failed to build frontend assets."
+                }
+            }
+            finally {
+                Pop-Location
+            }
+
+            $null = New-Item -ItemType Directory -Path $uiPath -Force
+            Copy-Item -Path (Join-Path -Path $frontendPath -ChildPath "dist/*") -Destination $uiPath -Recurse
+            return
+        }
+
+        GPUStack.Log.Warn "corepack/pnpm not found, falling back to downloading UI assets"
+    }
+
+    $defaultTag = "latest"
     $tmpPath = Join-Path -Path $uiPath -ChildPath "tmp"
     $tmpUIPath = Join-Path -Path $tmpPath -ChildPath "ui"
     $tag = "latest"

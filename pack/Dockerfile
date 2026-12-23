@@ -343,6 +343,30 @@ RUN --mount=type=cache,target=/root/.cache \
     UV_NO_SYNC=1 bash hack/build-docs.sh --offline
 EOF
 
+# Stage UI
+#
+# Builds the browser console bundled into the wheel and served at /. The UI
+# source lives in frontend/ so the backend and frontend ship from one
+# repository; the gpustack stage mounts this stage's dist/ into gpustack/ui/.
+#
+# Example build command:
+#   docker build --tag=gpustack/gpustack:ui --file=pack/Dockerfile --target=ui --progress=plain .
+#
+FROM node:22-bookworm-slim AS ui
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+
+WORKDIR /workspace/frontend
+COPY frontend/ /workspace/frontend/
+
+RUN --mount=type=cache,id=gpustack-ui-npm,target=/root/.npm \
+    --mount=type=cache,id=gpustack-ui-pnpm,target=/root/.local/share/pnpm/store <<EOF
+    set -eux
+
+    npm install -g pnpm@9.3.0
+    pnpm install --frozen-lockfile
+    pnpm build
+EOF
+
 FROM ${GPUSTACK_BASE_IMAGE} AS gpustack
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 
@@ -543,8 +567,6 @@ EOF
 
 ## Install GPUStack
 
-ARG UI_DOWNLOAD=true
-
 # Helm is a build dependency, not a runtime one: hack/install.sh packages the
 # GPUStack chart into the UI's static tree, which the server then serves to a
 # registered cluster's bootstrap Job. It is borrowed from the operator image for
@@ -554,6 +576,7 @@ ARG UI_DOWNLOAD=true
 
 RUN --mount=type=cache,target=/root/.cache \
     --mount=type=bind,from=gpustack-operator,source=/usr/bin/helm,target=/usr/local/bin/helm \
+    --mount=type=bind,from=ui,source=/workspace/frontend/dist,target=/tmp/ui-dist \
     --mount=type=bind,target=/workspace/gpustack,rw <<EOF
     # Install GPUStack
 
@@ -561,7 +584,12 @@ RUN --mount=type=cache,target=/root/.cache \
     export UV_NO_CACHE=0
     export UV_SYSTEM_PYTHON=1
     export UV_LINK_MODE=copy
-    export UI_DOWNLOAD=${UI_DOWNLOAD}
+
+    # The UI stage builds the console from frontend/. Copy its dist/ into the
+    # package and skip the release-asset download in hack/install.sh.
+    export UI_DOWNLOAD=false
+    mkdir -p /workspace/gpustack/gpustack/ui
+    cp -a /tmp/ui-dist/. /workspace/gpustack/gpustack/ui/
 
     # Build GPUStack
     cd /workspace/gpustack \
